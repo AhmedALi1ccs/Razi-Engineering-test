@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel in-progress runs when a new push to the same ref arrives.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    name: Lint, type-check, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: 'uv.lock'
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-groups --frozen
+
+      - name: Ruff (lint)
+        run: uv run ruff check .
+
+      - name: Ruff (format check)
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy
+
+      - name: Pytest
+        env:
+          # Required env vars so pydantic-settings doesn't error at startup
+          # when Settings is instantiated by any test that imports the CLI.
+          # These are sandbox-safe placeholders and never reach the network
+          # under `pytest -m 'not live'`.
+          RAZI_USERNAME: ci@example.test
+          RAZI_PASSWORD: ci-placeholder
+          RAZI_MFA_CODE: '1234'
+          RAZI_BANK_ROUTING: '123456789'
+          RAZI_BANK_ACCOUNT: '000123456789'
+          RAZI_CARD_HOLDER: CI Test
+          RAZI_CARD_NUMBER: '4242424242424242'
+          RAZI_CARD_EXP_MONTH: '12'
+          RAZI_CARD_EXP_YEAR: '2030'
+          RAZI_CARD_CVC: '123'
+        run: uv run pytest -m "not live"
