@@ -34,7 +34,9 @@ cp .env.example .env
 RAZI_HEADLESS=false uv run razi-browser
 
 # 7. Run Part 2 (API flow)
-uv run razi-api
+uv run razi-api # uses the documented apis
+uv run razi-api --auth-mode native  # uses the api That the front end uses got from developer tools
+
 ```
 
 Both commands are CLI entry points defined in `pyproject.toml` and are available after `uv sync`.
