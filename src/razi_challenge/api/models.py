@@ -1,14 +1,19 @@
 """Pydantic models for the Razi API.
 
-Auth uses Supabase's native /auth/v1/token?grant_type=password endpoint
-rather than the documented /api-v1/auth/token + /api-v1/auth/mfa/verify
-flow, because the documented MFA endpoint returns 401 "Invalid or
-expired MFA session" on the documented happy path (verified via curl,
-Postman, and httpx). The marketplace frontend itself uses the native
-endpoint; both produce the same authenticated session.
+Supports two auth strategies (selectable via RAZI_AUTH_MODE):
 
-The banking and payment models match the documented PUT endpoints,
-which work correctly with a native-auth bearer token.
+1. "documented" (default) — the official two-step flow:
+   - POST /api-v1/auth/token   → returns {mfa_required, mfa_token, message}
+   - POST /api-v1/auth/mfa/verify → returns {access_token, token_type,
+     expires_in, refresh_token}
+
+2. "native" (fallback) — Supabase's password grant:
+   - POST /auth/v1/token?grant_type=password → returns the same bearer
+     token directly. The marketplace frontend itself uses this. Retained
+     so the client still works if the documented endpoint regresses
+     (it was returning 401 on the documented happy path until recently).
+
+Both produce equivalent JWTs accepted by the documented PUT endpoints.
 """
 
 from __future__ import annotations
@@ -24,7 +29,48 @@ class _StrictModel(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
 
-# ---- Auth (POST /auth/v1/token?grant_type=password) ----
+# ---- Documented auth: step 1 (POST /api-v1/auth/token) ----
+
+
+class TokenRequest(_StrictModel):
+    """Body for POST /api-v1/auth/token."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    email: str = Field(..., min_length=3)
+    password: SecretStr
+
+
+class TokenResponse(_StrictModel):
+    """Response from POST /api-v1/auth/token (success path)."""
+
+    mfa_required: bool
+    mfa_token: str
+    message: str | None = None
+
+
+# ---- Documented auth: step 2 (POST /api-v1/auth/mfa/verify) ----
+
+
+class MFAVerifyRequest(_StrictModel):
+    """Body for POST /api-v1/auth/mfa/verify."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    mfa_token: str
+    code: str = Field(..., pattern=r"^\d{4,8}$")
+
+
+class MFAVerifyResponse(_StrictModel):
+    """Response from POST /api-v1/auth/mfa/verify."""
+
+    access_token: str
+    token_type: str
+    expires_in: int
+    refresh_token: str | None = None
+
+
+# ---- Native auth (POST /auth/v1/token?grant_type=password) ----
 
 
 class PasswordGrantRequest(_StrictModel):
@@ -39,9 +85,8 @@ class PasswordGrantRequest(_StrictModel):
 class PasswordGrantResponse(_StrictModel):
     """Response from POST /auth/v1/token?grant_type=password.
 
-    The real response includes additional fields (refresh_token, user,
-    expires_at, etc.) which we ignore — only access_token + expires_in
-    matter for our flow.
+    The real response includes additional fields (user, expires_at, etc.)
+    which we ignore — only access_token + expires_in matter for our flow.
     """
 
     access_token: str

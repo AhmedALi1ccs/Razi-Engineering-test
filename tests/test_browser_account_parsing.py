@@ -28,10 +28,7 @@ def _account_page_with_summary_text(test_id: str, text: str) -> AccountPage:
 
 class TestBankingSummaryParsing:
     def test_parses_canonical_format(self) -> None:
-        text = (
-            "Routing: •••••6789  |  Account: ••••••••6789\n"
-            "Last updated: 5/10/2026, 12:20:18 PM"
-        )
+        text = "Routing: •••••6789  |  Account: ••••••••6789\nLast updated: 5/10/2026, 12:20:18 PM"
         page = _account_page_with_summary_text("bank-saved-info", text)
         summary = page.read_banking_summary()
         assert isinstance(summary, BankingSummary)
@@ -40,10 +37,7 @@ class TestBankingSummaryParsing:
         assert "5/10/2026" in summary.last_updated_text
 
     def test_parses_different_last4_per_field(self) -> None:
-        text = (
-            "Routing: •••••6780  |  Account: ••••••••6709\n"
-            "Last updated: 5/10/2026, 1:00:12 PM"
-        )
+        text = "Routing: •••••6780  |  Account: ••••••••6709\nLast updated: 5/10/2026, 1:00:12 PM"
         page = _account_page_with_summary_text("bank-saved-info", text)
         summary = page.read_banking_summary()
         assert summary.routing_last4 == "6780"
@@ -52,10 +46,7 @@ class TestBankingSummaryParsing:
 
 class TestPaymentSummaryParsing:
     def test_parses_visa(self) -> None:
-        text = (
-            "VISA ending in 4242  |  Expires 12/2030\n"
-            "Last updated: 5/10/2026, 1:00:13 PM"
-        )
+        text = "VISA ending in 4242  |  Expires 12/2030\nLast updated: 5/10/2026, 1:00:13 PM"
         page = _account_page_with_summary_text("payment-saved-info", text)
         summary = page.read_payment_summary()
         assert isinstance(summary, PaymentSummary)
@@ -64,10 +55,7 @@ class TestPaymentSummaryParsing:
         assert summary.expiry == "12/2030"
 
     def test_parses_mastercard(self) -> None:
-        text = (
-            "MASTERCARD ending in 0331  |  Expires 12/2030\n"
-            "Last updated: 5/10/2026, 1:00:13 PM"
-        )
+        text = "MASTERCARD ending in 0331  |  Expires 12/2030\nLast updated: 5/10/2026, 1:00:13 PM"
         page = _account_page_with_summary_text("payment-saved-info", text)
         summary = page.read_payment_summary()
         assert summary.brand == "MASTERCARD"

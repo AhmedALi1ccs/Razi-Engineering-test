@@ -19,12 +19,8 @@ _log = get_logger(__name__)
 
 @app.command()
 def main(
-    json_logs: bool = typer.Option(
-        False, "--json-logs", help="Emit JSON logs (CI-friendly)."
-    ),
-    log_level: str = typer.Option(
-        None, "--log-level", help="Override LOG_LEVEL (e.g. DEBUG)."
-    ),
+    json_logs: bool = typer.Option(False, "--json-logs", help="Emit JSON logs (CI-friendly)."),
+    log_level: str = typer.Option(None, "--log-level", help="Override LOG_LEVEL (e.g. DEBUG)."),
 ) -> None:
     """Run the full browser flow end-to-end."""
     settings = get_settings()

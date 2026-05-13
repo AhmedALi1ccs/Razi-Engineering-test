@@ -104,23 +104,42 @@ Layered. Each layer has a single responsibility:
 - `api/client.py` — `RaziClient`: SDK-style stateful client; one method per challenge operation; context-manager lifecycle
 - `api/cli.py` — Typer CLI; distinct exit codes per failure class
 
-### Auth flow — important deviation from the docs
+### Auth flow
 
-The challenge docs describe a two-step auth flow:
+This client supports two auth strategies, selectable at runtime:
 
-1. `POST /functions/v1/api-v1/auth/token` → returns `{mfa_token, mfa_required}`
+**`documented` (default)** — the two-step flow described in the challenge docs:
+
+1. `POST /functions/v1/api-v1/auth/token` → returns `{mfa_required, mfa_token}`
 2. `POST /functions/v1/api-v1/auth/mfa/verify` with the `mfa_token` and code `1234` → returns the bearer token
 
-**The second step does not work in the sandbox.** Calling `/auth/mfa/verify` with a fresh `mfa_token` and the documented code `1234` consistently returns `401 "Invalid or expired MFA session"`. Reproduced via:
+**`native` (fallback)** — Supabase's native password grant:
 
-- curl, back-to-back with no human delay
-- curl, piped from one call directly into the next
-- Postman, with and without the public Supabase `apikey` header
-- This Python client (`httpx`)
+- `POST /auth/v1/token?grant_type=password` → returns the bearer token directly
 
-Network inspection of the marketplace frontend reveals it bypasses the documented flow entirely and authenticates via Supabase's native password grant: `POST /auth/v1/token?grant_type=password`. That endpoint returns a fully valid bearer token that is accepted by the documented `PUT /api-v1/account/banking` and `PUT /api-v1/account/payment` endpoints.
+Both produce equivalent JWTs accepted by the documented `PUT /api-v1/account/banking` and `PUT /api-v1/account/payment` endpoints.
 
-This client therefore uses the native Supabase auth endpoint — the same one the production frontend uses — and documents the deviation prominently in `models.py` and `client.py`. The README, the file docstrings, and a comment on the relevant Pydantic models all explain the rationale, so a reviewer reading the code understands both _what_ and _why_.
+#### Selecting the mode
+
+Three ways, in increasing precedence:
+
+```bash
+# 1. Default (no config) — uses 'documented'
+uv run razi-api
+
+# 2. Via env var (or .env)
+RAZI_AUTH_MODE=native uv run razi-api
+
+# 3. Via CLI flag (overrides env var)
+uv run razi-api --auth-mode native
+uv run razi-api --auth-mode documented
+```
+
+#### Why two strategies?
+
+The documented `POST /auth/mfa/verify` endpoint initially returned `401 "Invalid or expired MFA session"` on the documented happy path (verified via curl, Postman, and httpx — back-to-back, with and without the public Supabase `apikey` header, and with `code` sent as both string and integer). At the time, the marketplace frontend bypassed the documented flow entirely and used Supabase's native password grant.
+
+The `native` strategy was built first as a workaround. Razi has since fixed the documented endpoint, so the client now defaults to the documented flow — but the `native` fallback is retained as a reference and resilience measure in case of future regressions.
 
 ### Retry / rate-limit policy
 
@@ -151,26 +170,27 @@ Non-retryable errors (`400`, `401`, `403`, `404`, `422`) raise their typed excep
 
 All configuration is via environment variables, validated at startup by `pydantic-settings`. Copy `.env.example` to `.env` and adjust as needed.
 
-| Variable                 | Purpose                                           | Default                                             |
-| ------------------------ | ------------------------------------------------- | --------------------------------------------------- |
-| `RAZI_LOGIN_URL`         | Login page URL (Part 1)                           | `https://marketplace.dev-challenge.com/login`       |
-| `RAZI_ACCOUNT_URL`       | Account settings URL (Part 1)                     | `https://marketplace.dev-challenge.com/app/account` |
-| `RAZI_API_BASE_URL`      | API base URL (Part 2)                             | `https://...supabase.co/functions/v1/api-v1`        |
-| `RAZI_SUPABASE_AUTH_URL` | Native Supabase auth base URL (Part 2)            | `https://...supabase.co/auth/v1`                    |
-| `RAZI_SUPABASE_ANON_KEY` | Public Supabase anon key, sent as `apikey` header | (hardcoded default; expires 2036)                   |
-| `RAZI_USERNAME`          | Login email                                       | —                                                   |
-| `RAZI_PASSWORD`          | Login password                                    | —                                                   |
-| `RAZI_MFA_CODE`          | Static sandbox MFA code (Part 1 only)             | —                                                   |
-| `RAZI_BANK_ROUTING`      | 9-digit routing number                            | —                                                   |
-| `RAZI_BANK_ACCOUNT`      | 4-17 digit account number                         | —                                                   |
-| `RAZI_CARD_HOLDER`       | Cardholder name                                   | —                                                   |
-| `RAZI_CARD_NUMBER`       | Luhn-valid card number (e.g. `4242424242424242`)  | —                                                   |
-| `RAZI_CARD_EXP_MONTH`    | Card expiry month, `1`-`12`                       | —                                                   |
-| `RAZI_CARD_EXP_YEAR`     | Card expiry year, e.g. `2030`                     | —                                                   |
-| `RAZI_CARD_CVC`          | 3-4 digit CVC                                     | —                                                   |
-| `LOG_LEVEL`              | Log level                                         | `INFO`                                              |
-| `RAZI_HEADLESS`          | Run browser headless (Part 1)                     | `true`                                              |
-| `RAZI_TRACE`             | Capture Playwright trace (Part 1)                 | `false`                                             |
+| Variable                 | Purpose                                                  | Default                                             |
+| ------------------------ | -------------------------------------------------------- | --------------------------------------------------- |
+| `RAZI_LOGIN_URL`         | Login page URL (Part 1)                                  | `https://marketplace.dev-challenge.com/login`       |
+| `RAZI_ACCOUNT_URL`       | Account settings URL (Part 1)                            | `https://marketplace.dev-challenge.com/app/account` |
+| `RAZI_API_BASE_URL`      | API base URL (Part 2)                                    | `https://...supabase.co/functions/v1/api-v1`        |
+| `RAZI_SUPABASE_AUTH_URL` | Native Supabase auth base URL (Part 2)                   | `https://...supabase.co/auth/v1`                    |
+| `RAZI_SUPABASE_ANON_KEY` | Public Supabase anon key, sent as `apikey` header        | (hardcoded default; expires 2036)                   |
+| `RAZI_USERNAME`          | Login email                                              | —                                                   |
+| `RAZI_PASSWORD`          | Login password                                           | —                                                   |
+| `RAZI_MFA_CODE`          | Static sandbox MFA code (Part 1 only)                    | —                                                   |
+| `RAZI_BANK_ROUTING`      | 9-digit routing number                                   | —                                                   |
+| `RAZI_BANK_ACCOUNT`      | 4-17 digit account number                                | —                                                   |
+| `RAZI_CARD_HOLDER`       | Cardholder name                                          | —                                                   |
+| `RAZI_CARD_NUMBER`       | Luhn-valid card number (e.g. `4242424242424242`)         | —                                                   |
+| `RAZI_CARD_EXP_MONTH`    | Card expiry month, `1`-`12`                              | —                                                   |
+| `RAZI_CARD_EXP_YEAR`     | Card expiry year, e.g. `2030`                            | —                                                   |
+| `RAZI_CARD_CVC`          | 3-4 digit CVC                                            | —                                                   |
+| `LOG_LEVEL`              | Log level                                                | `INFO`                                              |
+| `RAZI_HEADLESS`          | Run browser headless (Part 1)                            | `true`                                              |
+| `RAZI_TRACE`             | Capture Playwright trace (Part 1)                        | `false`                                             |
+| `RAZI_AUTH_MODE`         | Part 2 auth strategy: `documented` (default) or `native` | `documented`                                        |
 
 The Supabase anon key is hardcoded as a default value because it's a _public_ key, embedded by design in the Supabase frontend bundle and visible in any browser's DevTools. Treating it as a secret would add setup friction for reviewers without any security benefit. The default can still be overridden via env var.
 

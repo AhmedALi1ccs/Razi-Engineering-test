@@ -56,9 +56,7 @@ class TestErrorMapping:
     @respx.mock
     @pytest.mark.parametrize("status", [401, 403])
     def test_auth_error(self, transport: Transport, status: int) -> None:
-        respx.post(f"{_BASE}/x").mock(
-            return_value=httpx.Response(status, json={"error": "no"})
-        )
+        respx.post(f"{_BASE}/x").mock(return_value=httpx.Response(status, json={"error": "no"}))
         with pytest.raises(AuthError):
             transport.request("POST", "/x")
 
@@ -87,17 +85,13 @@ class TestErrorMapping:
     @respx.mock
     @pytest.mark.parametrize("status", [500, 503, 504])
     def test_server_error(self, transport: Transport, status: int) -> None:
-        respx.post(f"{_BASE}/x").mock(
-            return_value=httpx.Response(status, json={"error": "oops"})
-        )
+        respx.post(f"{_BASE}/x").mock(return_value=httpx.Response(status, json={"error": "oops"}))
         with pytest.raises(ServerError):
             transport.request("POST", "/x")
 
     @respx.mock
     def test_unknown_error_falls_back_to_apierror(self, transport: Transport) -> None:
-        respx.post(f"{_BASE}/x").mock(
-            return_value=httpx.Response(418, json={"error": "teapot"})
-        )
+        respx.post(f"{_BASE}/x").mock(return_value=httpx.Response(418, json={"error": "teapot"}))
         with pytest.raises(APIError) as exc:
             transport.request("POST", "/x")
         assert exc.value.status_code == 418
@@ -115,9 +109,7 @@ class TestErrorBodyParsing:
 
     @respx.mock
     def test_falls_back_to_status_text_for_non_json(self, transport: Transport) -> None:
-        respx.post(f"{_BASE}/x").mock(
-            return_value=httpx.Response(500, text="<html>boom</html>")
-        )
+        respx.post(f"{_BASE}/x").mock(return_value=httpx.Response(500, text="<html>boom</html>"))
         with pytest.raises(ServerError) as exc:
             transport.request("POST", "/x")
         # Either the HTTP reason phrase or our default; both are non-empty.

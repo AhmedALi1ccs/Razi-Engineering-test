@@ -98,9 +98,7 @@ class Transport:
         retrying = Retrying(
             stop=stop_after_attempt(self._max_attempts),
             wait=wait_exponential_jitter(initial=1, max=30, jitter=1),
-            retry=retry_if_exception_type(
-                (RateLimitError, ServerError, httpx.RequestError)
-            ),
+            retry=retry_if_exception_type((RateLimitError, ServerError, httpx.RequestError)),
             before_sleep=_log_retry,
             reraise=True,
         )
@@ -136,9 +134,7 @@ class Transport:
             return _parse_json(response)
 
         body = _parse_json_safe(response)
-        message = _extract_error_message(
-            body, default=response.reason_phrase or "request failed"
-        )
+        message = _extract_error_message(body, default=response.reason_phrase or "request failed")
         status = response.status_code
 
         _log.warning(
@@ -158,17 +154,11 @@ class Transport:
                 retry_after_seconds=_parse_retry_after(response),
             )
         if status in (401, 403):
-            raise AuthError(
-                message, status_code=status, body=body, request_id=request_id
-            )
+            raise AuthError(message, status_code=status, body=body, request_id=request_id)
         if status in (400, 422):
-            raise ValidationError(
-                message, status_code=status, body=body, request_id=request_id
-            )
+            raise ValidationError(message, status_code=status, body=body, request_id=request_id)
         if status >= 500:
-            raise ServerError(
-                message, status_code=status, body=body, request_id=request_id
-            )
+            raise ServerError(message, status_code=status, body=body, request_id=request_id)
         raise APIError(message, status_code=status, body=body, request_id=request_id)
 
 

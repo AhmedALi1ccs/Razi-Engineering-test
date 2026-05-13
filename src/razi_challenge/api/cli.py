@@ -13,7 +13,7 @@ from razi_challenge.api.exceptions import (
     RateLimitError,
     ValidationError,
 )
-from razi_challenge.config import get_settings
+from razi_challenge.config import AuthMode, get_settings
 from razi_challenge.logging_setup import configure_logging, get_logger
 
 app = typer.Typer(
@@ -25,26 +25,34 @@ _log = get_logger(__name__)
 
 @app.command()
 def main(
-    json_logs: bool = typer.Option(
-        False, "--json-logs", help="Emit JSON logs (CI-friendly)."
+    auth_mode: AuthMode = typer.Option(
+        None,
+        "--auth-mode",
+        help=(
+            "Override RAZI_AUTH_MODE. 'documented' uses the two-step "
+            "/auth/token + /auth/mfa/verify flow; 'native' uses Supabase's "
+            "native password grant as a fallback."
+        ),
     ),
-    log_level: str = typer.Option(
-        None, "--log-level", help="Override LOG_LEVEL (e.g. DEBUG)."
-    ),
+    json_logs: bool = typer.Option(False, "--json-logs", help="Emit JSON logs (CI-friendly)."),
+    log_level: str = typer.Option(None, "--log-level", help="Override LOG_LEVEL (e.g. DEBUG)."),
 ) -> None:
     """Run the full API flow end-to-end."""
     settings = get_settings()
     configure_logging(level=log_level or settings.log_level, json_logs=json_logs)
+    effective_auth_mode: AuthMode = auth_mode if auth_mode is not None else settings.razi_auth_mode
 
     try:
         with RaziClient(
             base_url=str(settings.razi_api_base_url),
             supabase_auth_url=str(settings.razi_supabase_auth_url),
             supabase_anon_key=settings.razi_supabase_anon_key,
+            auth_mode=effective_auth_mode,
         ) as client:
             client.authenticate(
                 email=settings.razi_username,
                 password=settings.razi_password.get_secret_value(),
+                mfa_code=settings.razi_mfa_code.get_secret_value(),
             )
 
             banking = client.update_banking(

@@ -125,9 +125,11 @@ def run(settings: Settings) -> RunResult:
         trace=settings.razi_trace,
     )
 
-    with _browser_session(
-        headless=settings.razi_headless, trace=settings.razi_trace
-    ) as (_browser, _context, page):
+    with _browser_session(headless=settings.razi_headless, trace=settings.razi_trace) as (
+        _browser,
+        _context,
+        page,
+    ):
         try:
             # ---- Login ----
             login = LoginPage(page, login_url=str(settings.razi_login_url))
